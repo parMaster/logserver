@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-pkgz/routegroup"
 	"github.com/parMaster/logserver/app/config"
+	"github.com/parMaster/logserver/app/metrics"
 	"github.com/parMaster/logserver/app/store"
 	"github.com/parMaster/logserver/app/web"
 )
@@ -25,12 +26,14 @@ type ApiServer struct {
 	ctx    context.Context
 	config config.Config
 	store  store.Storer
+	cave   *metrics.Cave
 }
 
-func NewApiServer(ctx context.Context, config config.Config) *ApiServer {
+func NewApiServer(ctx context.Context, config config.Config, cave *metrics.Cave) *ApiServer {
 	l := &ApiServer{
 		ctx:    ctx,
 		config: config,
+		cave:   cave,
 	}
 
 	// Initialize database
@@ -73,6 +76,7 @@ func (l *ApiServer) router() http.Handler {
 	router := routegroup.New(mux)
 
 	router.HandleFunc("GET /api/v1/check", l.HandleCheck)
+	router.Handle("GET /metrics", l.cave)
 
 	router.HandleFunc("GET /web/chart_tpl.min.js", func(rw http.ResponseWriter, r *http.Request) {
 		rw.Write([]byte(web.Chart_tpl_min_js))

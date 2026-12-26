@@ -12,6 +12,7 @@ import (
 	"github.com/jessevdk/go-flags"
 	"github.com/parMaster/logserver/app/api"
 	"github.com/parMaster/logserver/app/config"
+	"github.com/parMaster/logserver/app/metrics"
 	"github.com/parMaster/logserver/app/store"
 )
 
@@ -54,16 +55,18 @@ func main() {
 		}
 	}()
 
+	cave := metrics.NewCave()
+
 	switch opts.Cmd {
 	case "migrate":
 		store.Migrate(ctx)
 	case "service":
-		RunService(ctx, *config)
+		RunService(ctx, *config, cave)
 	default:
 
-		go RunService(ctx, *config)
+		go RunService(ctx, *config, cave)
 
-		if err := api.NewApiServer(ctx, *config).Start(); err != nil {
+		if err := api.NewApiServer(ctx, *config, cave).Start(); err != nil {
 			log.Fatalf("Can't start logserver %e", err)
 		}
 	}

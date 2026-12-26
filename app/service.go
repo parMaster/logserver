@@ -7,20 +7,23 @@ import (
 	"strings"
 
 	"github.com/parMaster/logserver/app/config"
+	"github.com/parMaster/logserver/app/metrics"
 	"github.com/parMaster/logserver/app/queue"
 	"github.com/parMaster/logserver/app/store"
 )
 
 type Service struct {
 	store.Storer
-	q *queue.Client
+	q    *queue.Client
+	cave *metrics.Cave
 }
 
-// RunService consumes messages from mqtt queue and writes them to database
+// RunService consumes messages from mqtt queue, writes them to database
+// and keeps the latest cave readings for /metrics
 // It is intended to be run as a service/daemon
-func RunService(ctx context.Context, config config.Config) {
+func RunService(ctx context.Context, config config.Config, cave *metrics.Cave) {
 
-	s := &Service{}
+	s := &Service{cave: cave}
 
 	// Initialize database
 	var err error
@@ -81,14 +84,19 @@ func (s *Service) crocoCaveLogs(topic, payload string) {
 	topicParts := strings.Split(topic, "/")
 	switch topicParts[2] {
 	case "temperature":
-		s.Write(store.Data{Module: "cave", Topic: "temp", Value: payload})
+		s.saveCave("temp", payload)
 	case "targetTemperature":
-		s.Write(store.Data{Module: "cave", Topic: "targetTemp", Value: payload})
+		s.saveCave("targetTemp", payload)
 	case "heater":
-		s.Write(store.Data{Module: "cave", Topic: "heater", Value: payload})
+		s.saveCave("heater", payload)
 	case "light":
-		s.Write(store.Data{Module: "cave", Topic: "light", Value: payload})
+		s.saveCave("light", payload)
 	}
+}
+
+func (s *Service) saveCave(topic, payload string) {
+	s.cave.Add(topic, payload)
+	s.Write(store.Data{Module: "cave", Topic: topic, Value: payload})
 }
 
 func (s *Service) crocoCaveRaw(topic, payload string) {
