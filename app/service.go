@@ -64,7 +64,7 @@ func RunService(ctx context.Context, config config.Config, cave *metrics.Cave) {
 				case <-ctx.Done():
 					return
 				case m := <-sub.Messages:
-					sub.Handler(m.Topic, m.Payload)
+					sub.Handler(m)
 				}
 			}
 		}(sub)
@@ -74,32 +74,36 @@ func RunService(ctx context.Context, config config.Config, cave *metrics.Cave) {
 	log.Printf("[INFO] Terminating service")
 }
 
-func (s *Service) crocoCaveLogs(topic, payload string) {
-	log.Printf("DEBUG [%s] \t %s\r\n", topic, payload)
+func (s *Service) crocoCaveLogs(m queue.Message) {
+	log.Printf("DEBUG [%s] \t %s\r\n", m.Topic, m.Payload)
 	// croco/cave/temperature
 	// croco/cave/targetTemperature
 	// croco/cave/heater
 	// croco/cave/light
 
-	topicParts := strings.Split(topic, "/")
+	topicParts := strings.Split(m.Topic, "/")
 	switch topicParts[2] {
 	case "temperature":
-		s.saveCave("temp", payload)
+		s.saveCave("temp", m)
 	case "targetTemperature":
-		s.saveCave("targetTemp", payload)
+		s.saveCave("targetTemp", m)
 	case "heater":
-		s.saveCave("heater", payload)
+		s.saveCave("heater", m)
 	case "light":
-		s.saveCave("light", payload)
+		s.saveCave("light", m)
 	}
 }
 
-func (s *Service) saveCave(topic, payload string) {
-	s.cave.Add(topic, payload)
-	s.Write(store.Data{Module: "cave", Topic: topic, Value: payload})
+func (s *Service) saveCave(topic string, m queue.Message) {
+	// a retained value may be hours old, so it must not look like a live reading
+	if !m.Retained {
+		s.cave.Add(topic, m.Payload)
+	}
+	s.Write(store.Data{Module: "cave", Topic: topic, Value: m.Payload})
 }
 
-func (s *Service) crocoCaveRaw(topic, payload string) {
+func (s *Service) crocoCaveRaw(m queue.Message) {
+	topic, payload := m.Topic, m.Payload
 	// ESP32 probes raw logs
 	// ESP32-A473F53A7D80/p/ds18b20/#
 	// ESP32-A473F53A7D80/p/ds18b20/1	23.75

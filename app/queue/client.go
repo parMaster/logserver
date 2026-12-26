@@ -18,14 +18,15 @@ import (
 
 // Message represents a message from mqtt queue in strings
 type Message struct {
-	Topic   string
-	Payload string
+	Topic    string
+	Payload  string
+	Retained bool // an old value the broker replays on subscribe, not a new reading
 }
 
 type Subscription struct {
-	Topic    string                      // topic to subscribe to (e.g. "croco/cave/#")
-	Handler  func(topic, payload string) // handler function to process message
-	Messages chan Message                // channel to consume messages from
+	Topic    string          // topic to subscribe to (e.g. "croco/cave/#")
+	Handler  func(m Message) // handler function to process message
+	Messages chan Message    // channel to consume messages from
 }
 
 type Client struct {
@@ -60,10 +61,10 @@ func NewClient(ctx context.Context, config config.Config, subs ...Subscription) 
 			if token := c.Subscribe(sub.Topic, 0, func(c mqtt.Client, m mqtt.Message) {
 				// either Handler or Messages channel can be used
 				// if sub.Handler != nil {
-				// 	sub.Handler(m.Topic(), string(m.Payload()))
+				// 	sub.Handler(Message{...})
 				// }
 				if sub.Messages != nil {
-					subs[i].Messages <- Message{Topic: m.Topic(), Payload: string(m.Payload())}
+					subs[i].Messages <- Message{Topic: m.Topic(), Payload: string(m.Payload()), Retained: m.Retained()}
 				}
 			}); token.Wait() && token.Error() != nil {
 				log.Printf("[ERROR] failed to subscribe to topic %s: %s", sub.Topic, token.Error())
